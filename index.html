@@ -43,6 +43,16 @@
     <option value="mare">Mare / acqua</option>
     <option value="citta">Città / luci</option>
     <option value="fuoco">Fuoco / alba</option>
+    <option value="luce">Luce / bellezza interiore</option>
+    <option value="sguardo">Sguardo / specchio</option>
+    <option value="amore">Amore / abbraccio</option>
+    <option value="cielo">Cielo / fede</option>
+    <option value="volo">Volo / libertà</option>
+    <option value="viaggio">Viaggio / casa</option>
+    <option value="tempo">Tempo / ricordi</option>
+    <option value="solitudine">Solitudine / ricerca</option>
+    <option value="montagna">Montagna / muri</option>
+    <option value="pace">Pace / guerra</option>
     <option value="neutro">Neutro</option>
   </select>
   <label>Tipo di sfondo</label>
@@ -71,21 +81,34 @@
 const W=1080,H=1350,c=document.getElementById('c'),x=c.getContext('2d');
 let variante=0;
 
-const PAROLE={
-  deserto:['street','road','desert','sand','dust','highway','walk','run','name','joshua','sun','strada','deserto'],
-  notte:['night','star','stars','moon','dark','sky','dream','sleep','heaven','notte','stelle','luna','cielo'],
-  pioggia:['rain','storm','cloud','grey','gray','tears','cry','bloody','sunday','wind','pioggia','lacrime'],
-  mare:['sea','ocean','water','river','wave','tide','drown','swim','mare','acqua','fiume','onda'],
-  citta:['city','light','lights','neon','love','blind','zoo','vegas','car','city','città','luci','amore'],
-  fuoco:['fire','burn','flame','heart','sunrise','beautiful','day','gold','glory','fuoco','alba','cuore']
+// Ogni tema: q = ricerca foto (inglese), d = disegno di riserva, w = inizi di parola che lo attivano
+// (es. 'beaut' vale per beauty e beautiful). A parità di parole vince il tema che viene prima.
+const TEMI={
+  deserto:{q:'desert road',d:'deserto',w:['street','road','desert','sand','dust','highway','walk','run','name','joshua','sun','strada','deserto']},
+  notte:{q:'starry sky',d:'notte',w:['night','star','moon','dark','sky','dream','sleep','notte','stelle','luna']},
+  pioggia:{q:'storm clouds',d:'pioggia',w:['rain','storm','cloud','grey','gray','tears','cry','bloody','sunday','wind','pioggia','lacrime']},
+  mare:{q:'ocean waves',d:'mare',w:['sea','ocean','water','river','wave','tide','drown','swim','mare','acqua','fiume','onda']},
+  citta:{q:'city lights',d:'citta',w:['city','lights','neon','blind','zoo','vegas','car','città','luci']},
+  fuoco:{q:'sunrise',d:'fuoco',w:['fire','burn','flame','heart','sunrise','day','gold','glory','fuoco','alba','cuore']},
+  luce:{q:'sun rays',d:'fuoco',w:['light','shin','glow','bright','beaut','inside','soul','colo','ray','luce','bellezza','anima']},
+  sguardo:{q:'mirror reflection',d:'neutro',w:['see','eye','look','mirror','face','reflect','watch','show','hide','occhi','specchio']},
+  amore:{q:'couple sunset',d:'fuoco',w:['love','kiss','hold','touch','embrace','hand','arms','together','amore','bacio']},
+  cielo:{q:'sunbeams clouds',d:'notte',w:['heaven','god','grace','pray','angel','faith','believ','hallelujah','spirit','mercy','cielo','grazia']},
+  volo:{q:'flying birds',d:'neutro',w:['fly','flying','free','wing','bird','rise','volo','libert']},
+  viaggio:{q:'train window',d:'deserto',w:['home','journey','train','far','away','wait','leav','viaggio','casa']},
+  tempo:{q:'old photo album',d:'neutro',w:['time','remember','yesterday','memor','old','young','forget','past','year','tempo','ricord']},
+  solitudine:{q:'empty bench',d:'pioggia',w:['alone','lonely','without','empty','nothing','lost','found','find','search','solo','vuoto']},
+  montagna:{q:'mountain peak',d:'neutro',w:['mountain','hill','climb','wall','peak','scale','montagna']},
+  pace:{q:'white dove',d:'neutro',w:['peace','war','gun','bullet','fight','soldier','battle','pace','guerra']},
+  neutro:{q:'landscape mountains',d:'neutro',w:[]}
 };
 function temaAuto(t){
-  t=t.toLowerCase();let best='neutro',max=0;
-  for(const [k,ws] of Object.entries(PAROLE)){
-    const n=ws.filter(w=>new RegExp('\\b'+w).test(t)).length;
-    if(n>max){max=n;best=k}
+  t=t.toLowerCase();let best='neutro',max=0,trovate=[];
+  for(const [k,v] of Object.entries(TEMI)){
+    const hit=v.w.filter(w=>new RegExp('(^|[^a-zà-ù])'+w).test(t));
+    if(hit.length>max){max=hit.length;best=k;trovate=hit}
   }
-  return best;
+  return {tema:best,trovate};
 }
 function hash(s){let h=2166136261;for(const ch of s){h^=ch.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0}
 function rng(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
@@ -153,8 +176,6 @@ function righe(testo,maxW){
     for(const w of par.split(' ')){const t=l?l+' '+w:w;if(x.measureText(t).width>maxW&&l){out.push(l);l=w}else l=t}
     out.push(l)}return out;
 }
-const QUERY={deserto:'desert road',notte:'night sky stars',pioggia:'rain storm clouds',mare:'ocean waves',
-  citta:'city lights night',fuoco:'sunrise sky fire',neutro:'landscape mountains'};
 const $=id=>document.getElementById(id);
 const cache={};let fotoCorrente=null;
 
@@ -164,7 +185,12 @@ async function cercaFoto(modo,q){
   if(modo==='openverse'){
     const r=await fetch('https://api.openverse.org/v1/images/?q='+encodeURIComponent(q)+'&license=cc0,pdm&mature=false&page_size=20');
     if(!r.ok)throw new Error('Openverse '+r.status);
-    lista=(await r.json()).results.filter(i=>i.width>=900).map(i=>({src:i.url,autore:i.creator||'autore sconosciuto',
+    const parole=q.toLowerCase().split(/\s+/).filter(w=>w.length>2);
+    let ris=(await r.json()).results.filter(i=>(i.width||0)>=900);
+    // Openverse cerca anche nei tag: tengo prima le foto con le parole cercate nel titolo
+    const pert=ris.filter(i=>parole.some(w=>(i.title||'').toLowerCase().includes(w)));
+    if(pert.length>=3)ris=pert;
+    lista=ris.map(i=>({src:i.url,autore:i.creator||'autore sconosciuto',
       pagina:i.foreign_landing_url,licenza:(i.license==='pdm'?'Pubblico dominio':'CC0'),fonte:i.source}));
   }else{
     const key=$('ukey').value.trim();if(!key)throw new Error('manca la Unsplash Access Key');
@@ -184,11 +210,13 @@ let giro=0;
 async function disegna(){
   const mio=++giro;
   const frase=$('frase').value.trim(),fonte=$('fonte').value.trim(),handle=$('handle').value.trim(),modo=$('modo').value;
-  let tema=$('tema').value;if(tema==='auto')tema=temaAuto(frase+' '+fonte);
+  let tema=$('tema').value,perche='';
+  if(tema==='auto'){let a=temaAuto(frase);if(!a.trovate.length)a=temaAuto(fonte);tema=a.tema;
+    perche=a.trovate.length?' (parole: '+a.trovate.join(', ')+')':' (nessuna parola chiave)'}
   const r=rng(hash(frase)+variante*7919);
   fotoCorrente=null;let nota='';
   if(modo!=='disegno'){
-    const q=$('cerca').value.trim()||QUERY[tema];
+    const q=$('cerca').value.trim()||TEMI[tema].q;
     try{
       $('info').textContent='Cerco foto per "'+q+'"…';
       const lista=await cercaFoto(modo,q);let f,img;
@@ -198,8 +226,8 @@ async function disegna(){
       if(mio!==giro)return;
       copri(img);fotoCorrente=f;
       nota='Foto: '+f.autore+' ('+f.licenza+', '+f.fonte+') – '+f.pagina;
-    }catch(e){if(mio!==giro)return;nota='Foto non disponibile ('+e.message+'): uso il disegno.';SFONDI[tema](r)}
-  }else SFONDI[tema](r);
+    }catch(e){if(mio!==giro)return;nota='Foto non disponibile ('+e.message+'): uso il disegno.';SFONDI[TEMI[tema].d](r)}
+  }else SFONDI[TEMI[tema].d](r);
   // velo per leggibilità
   const v=x.createLinearGradient(0,0,0,H);v.addColorStop(0,'rgba(0,0,0,.15)');v.addColorStop(.5,'rgba(0,0,0,.45)');v.addColorStop(1,'rgba(0,0,0,.25)');
   x.fillStyle=v;x.fillRect(0,0,W,H);
@@ -217,7 +245,7 @@ async function disegna(){
   x.fillText('U2 — '+fonte,W/2,yf+20);
   if(handle){x.font='400 28px system-ui, sans-serif';x.fillStyle='rgba(255,255,255,.6)';x.fillText(handle,W/2,H-60)}
   x.shadowBlur=0;
-  $('info').textContent='Tema: '+tema+($('tema').value==='auto'?' (scelto dalle parole)':'')+(nota?' · '+nota:'');
+  $('info').textContent='Tema: '+tema+perche+' · ricerca: "'+($('cerca').value.trim()||TEMI[tema].q)+'"'+(nota?' · '+nota:'');
   let cap='“'+frase+'”\n— U2, '+fonte;
   if(fotoCorrente)cap+='\n\n📷 '+(fotoCorrente.fonte==='unsplash'?'Photo by '+fotoCorrente.autore+' on Unsplash':fotoCorrente.autore+' ('+fotoCorrente.licenza+')');
   cap+='\n\n#U2 #U2fans #lyrics #bono';
